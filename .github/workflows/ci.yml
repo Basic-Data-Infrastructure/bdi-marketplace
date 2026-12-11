@@ -1,0 +1,71 @@
+# Builds and tests BDI Marketplace on every pull request and every push to main: the plugin modules
+# with their tests and the Spotless check. Publishes nothing.
+#
+# The plugins build against BDI Core checked out beside this repository, at Core's main: Core is
+# installed into the runner's local Maven repository first, and npm links @basic-data-infrastructure/
+# core-ui from it (package.json). Once the plugins pin a released Core version, this checkout goes.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  maven:
+    runs-on: ubuntu-latest
+    # Some plugin tests start PostgreSQL in Testcontainers; the hosted runner has Docker.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: bdi-marketplace
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Basic-Data-Infrastructure/bdi-core
+          ref: main
+          path: bdi-core
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: bdi-marketplace/package-lock.json
+
+      - name: Install BDI Core
+        working-directory: bdi-core
+        run: ./mvnw -B -ntp -DskipTests install
+
+      - name: Install core-ui
+        working-directory: bdi-marketplace
+        run: npm ci --no-audit --no-fund
+
+      - name: Build, test and check formatting
+        working-directory: bdi-marketplace
+        run: ./mvnw -B -ntp verify
+
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            bdi-marketplace/*/target/surefire-reports/
+            bdi-marketplace/*/target/failsafe-reports/
+          if-no-files-found: ignore
+          retention-days: 7
