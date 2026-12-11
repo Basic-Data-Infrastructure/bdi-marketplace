@@ -1,0 +1,4 @@
+databaseChangeLog:
+  - include:
+      file: eherkenning-schema.yaml
+      relativeToChangelogFile: true

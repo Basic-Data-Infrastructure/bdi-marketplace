@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.bdinetwork</groupId>
+        <artifactId>bdi-marketplace-parent</artifactId>
+        <version>${revision}</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <properties>
+        <!-- Read by the install-core-ui execution; -DskipTests overrides it. -->
+        <skipTests>false</skipTests>
+    </properties>
+    <artifactId>bdi-marketplace-checks</artifactId>
+    <name>BDI Marketplace :: checks</name>
+    <dependencies>
+        <dependency>
+            <groupId>org.bdinetwork</groupId>
+            <artifactId>bdi-core-runtime</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.bdinetwork</groupId>
+            <artifactId>bdi-marketplace-document</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.bdinetwork</groupId>
+            <artifactId>bdi-marketplace-eherkenning</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.bdinetwork</groupId>
+            <artifactId>bdi-marketplace-gleif</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.bdinetwork</groupId>
+            <artifactId>bdi-marketplace-vies</artifactId>
+        </dependency>
+        <!-- Not a runtime dependency of the checks: MarketplaceModuleBoundaryTest analyses the email module's classes
+             alongside the other marketplace modules. -->
+        <dependency>
+            <groupId>org.bdinetwork</groupId>
+            <artifactId>bdi-marketplace-email</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <version>3.27.7</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>1.4.2</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <!-- The tests read Core's portal catalogs from @bdinetwork/core-ui installed in bdi-marketplace, never
+                     from Core's source. node_modules is not committed, so the build installs it from the lockfile
+                     before the tests run, on every entry point (CI, publish, ./mvnw on a laptop), and not at all when
+                     tests are skipped. It runs on a pinned Node, the one the portals' Quinoa build installs, never on
+                     whatever npm is on the PATH: an older one (Ubuntu's Node 18 / npm 9) reads the lockfile's
+                     peer dependencies differently and refuses it. -->
+                <groupId>com.github.eirslett</groupId>
+                <artifactId>frontend-maven-plugin</artifactId>
+                <version>1.15.0</version>
+                <configuration>
+                    <skip>${skipTests}</skip>
+                    <installDirectory>${project.build.directory}</installDirectory>
+                    <workingDirectory>${project.basedir}/..</workingDirectory>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>install-node</id>
+                        <phase>process-test-resources</phase>
+                        <goals>
+                            <goal>install-node-and-npm</goal>
+                        </goals>
+                        <configuration>
+                            <nodeVersion>v22.14.0</nodeVersion>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>install-core-ui</id>
+                        <phase>process-test-resources</phase>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <configuration>
+                            <arguments>ci --no-audit --no-fund</arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.4</version>
+            </plugin>
+            <plugin>
+                <groupId>io.smallrye</groupId>
+                <artifactId>jandex-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
