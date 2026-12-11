@@ -1,0 +1,80 @@
+---
+databaseChangeLog:
+- changeSet:
+    id: mkt-eh-001-eherkenning-evidence-1
+    author: COMP-2443
+    changes:
+    - createTable:
+        columns:
+        - column:
+            constraints:
+              nullable: false
+              primaryKey: true
+              primaryKeyName: eherkenning_evidence_pkey
+            name: eherkenning_evidence_id
+            type: UUID
+        - column:
+            constraints:
+              nullable: false
+            name: evidence_id
+            type: UUID
+        - column:
+            name: claims
+            type: JSONB
+        - column:
+            name: assurance_level
+            type: TEXT
+        - column:
+            name: acting_subject_pseudonym
+            type: TEXT
+        - column:
+            constraints:
+              nullable: false
+            name: represents
+            type: BOOLEAN
+        - column:
+            name: evidence
+            type: TEXT
+        - column:
+            constraints:
+              nullable: false
+            name: created_at
+            type: TIMESTAMP WITH TIME ZONE
+        - column:
+            name: updated_at
+            type: TIMESTAMP WITH TIME ZONE
+        - column:
+            name: created_by
+            type: UUID
+        - column:
+            name: updated_by
+            type: UUID
+        - column:
+            constraints:
+              nullable: false
+            name: is_deleted
+            type: BOOLEAN
+        tableName: eherkenning_evidence
+- changeSet:
+    id: mkt-eh-001-eherkenning-evidence-2
+    author: COMP-2443
+    changes:
+    - addUniqueConstraint:
+        columnNames: evidence_id
+        constraintName: eherkenning_evidence_evidence_id_key
+        tableName: eherkenning_evidence
+- changeSet:
+    id: mkt-eh-001-eherkenning-evidence-3
+    author: COMP-2443
+    changes:
+    - addForeignKeyConstraint:
+        baseColumnNames: evidence_id
+        baseTableName: eherkenning_evidence
+        constraintName: fk_eherkenning_evidence_evidence
+        deferrable: false
+        initiallyDeferred: false
+        onDelete: NO ACTION
+        onUpdate: NO ACTION
+        referencedColumnNames: evidence_id
+        referencedTableName: evidence
+        validate: true

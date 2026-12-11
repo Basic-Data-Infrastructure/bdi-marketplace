@@ -1,0 +1,7 @@
+# Maven build output of the Marketplace plugins.
+/*/target/
+/target/
+# Flattened POMs the build writes beside each pom.xml.
+.flattened-pom.xml
+# The test catalogs package the tests install.
+/node_modules/
