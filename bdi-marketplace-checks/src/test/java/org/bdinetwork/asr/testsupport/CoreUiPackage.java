@@ -3,7 +3,7 @@ package org.bdinetwork.asr.testsupport;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/// The `@bdinetwork/core-ui` package installed in `bdi-marketplace/node_modules`, where the marketplace tests read
+/// The `@basic-data-infrastructure/core-ui` package installed in `bdi-marketplace/node_modules`, where the marketplace tests read
 /// Core's portal catalogs.
 ///
 /// Core's catalogs are read from the installed package, never from Core's source: after the repository split, Core is
@@ -23,9 +23,9 @@ public final class CoreUiPackage {
     }
 
     private static Path installed() {
-        Path installed = ModuleFiles.at("../node_modules/@bdinetwork/core-ui");
+        Path installed = ModuleFiles.at("../node_modules/@basic-data-infrastructure/core-ui");
         if (!Files.isDirectory(installed)) {
-            throw new IllegalStateException("The @bdinetwork/core-ui package is not installed at " + installed
+            throw new IllegalStateException("The @basic-data-infrastructure/core-ui package is not installed at " + installed
                     + "; run npm ci in " + INSTALL_DIRECTORY + " first");
         }
         return installed;

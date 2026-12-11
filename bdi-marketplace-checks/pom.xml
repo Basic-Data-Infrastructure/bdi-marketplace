@@ -64,7 +64,7 @@
     <build>
         <plugins>
             <plugin>
-                <!-- The tests read Core's portal catalogs from @bdinetwork/core-ui installed in bdi-marketplace, never
+                <!-- The tests read Core's portal catalogs from @basic-data-infrastructure/core-ui installed in bdi-marketplace, never
                      from Core's source. node_modules is not committed, so the build installs it from the lockfile
                      before the tests run, on every entry point (CI, publish, ./mvnw on a laptop), and not at all when
                      tests are skipped. It runs on a pinned Node, the one the portals' Quinoa build installs, never on

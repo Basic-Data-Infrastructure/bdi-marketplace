@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /// Every check id, evidence field and problem code that the BDI Marketplace plugins can emit has a sentence in every
 /// language of Core's portal catalog, so none reaches an admin as English or a raw identifier. The three lists are
 /// derived from the marketplace source tree, never restated here; a Core superclass is resolved from the classpath, and
-/// the catalog is read from the installed `@bdinetwork/core-ui` package. Core's own identifiers are covered by
+/// the catalog is read from the installed `@basic-data-infrastructure/core-ui` package. Core's own identifiers are covered by
 /// `CoreCatalogCoverageTest`, an association application's by that application's own tests.
 class MarketplaceCatalogCoverageTest {
 

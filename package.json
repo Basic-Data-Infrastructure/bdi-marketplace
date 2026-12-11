@@ -1,8 +1,8 @@
 {
   "name": "bdi-marketplace-test-catalogs",
   "private": true,
-  "description": "Installs @bdinetwork/core-ui so the marketplace tests read Core's portal catalogs from the package, never from Core's source. At the repository split the file: link becomes a published version.",
+  "description": "Installs @basic-data-infrastructure/core-ui so the marketplace tests read Core's portal catalogs from the package, never from Core's source. At the repository split the file: link becomes a published version.",
   "devDependencies": {
-    "@bdinetwork/core-ui": "file:../bdi-core/portal-shared"
+    "@basic-data-infrastructure/core-ui": "file:../bdi-core/portal-shared"
   }
 }
