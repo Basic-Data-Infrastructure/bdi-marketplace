@@ -10,8 +10,9 @@
 
     <properties>
         <revision>1.0.0-SNAPSHOT</revision>
-        <!-- The Core release these plugins build against. In this repository it is the reactor's own version, so
-             Core and the plugins build together; the bdi-marketplace repository sets a released Core version. -->
+        <!-- The BDI Core version these plugins build against. It is always the plugins' own version: BDI Core and
+             BDI Marketplace are one artifact set with one version (TDR-CORE-0116), and the published parent POM
+             records it. -->
         <bdi-core.version>${revision}</bdi-core.version>
         <flatten-maven-plugin.version>1.7.0</flatten-maven-plugin.version>
         <compiler-plugin.version>3.15.0</compiler-plugin.version>
@@ -208,4 +209,26 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- The release run (.github/workflows/release.yml) builds against BDI Core as published, from GitHub Packages,
+             at the version of the release: -Drevision sets bdi-core.version too. GitHub Packages asks for a token even
+             for public packages; the run's setup-java writes it for the server id github. Local builds and CI keep
+             reading a BDI Core installed from a checkout. -->
+        <profile>
+            <id>bdi-core-from-github-packages</id>
+            <repositories>
+                <repository>
+                    <id>github</id>
+                    <url>https://maven.pkg.github.com/Basic-Data-Infrastructure/bdi-core</url>
+                    <releases>
+                        <enabled>true</enabled>
+                    </releases>
+                    <snapshots>
+                        <enabled>false</enabled>
+                    </snapshots>
+                </repository>
+            </repositories>
+        </profile>
+    </profiles>
 </project>

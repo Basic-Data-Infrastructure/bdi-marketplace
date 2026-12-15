@@ -1,0 +1,221 @@
+# Releases BDI Marketplace at a version BDI Core has published (TDR-CORE-0116): BDI Core and BDI
+# Marketplace are one artifact set with one version, so BDI Marketplace never chooses a version of its
+# own. A person runs it after each BDI Core release, with the same version:
+#
+# - a candidate x.y.z-rc.n: built from main's HEAD against BDI Core x.y.z-rc.n. Its tag is pushed
+#   before the build, so a failed build is re-run (failed jobs only) with the same version;
+# - a public x.y.z, after BDI Core x.y.z: needs `candidate`, the BDI Marketplace candidate that
+#   followed the BDI Core candidate BDI Core released, and is built from that candidate's commit
+#   against BDI Core x.y.z. Its tag goes on that commit after the upload.
+#
+# scripts/publish/release-plan.sh checks the run against both repositories' tags before anything is
+# built, and says why it refuses. A BDI Core candidate's tag is pushed before its build, so the run
+# also checks that BDI Core's candidate reached the registry.
+#
+# The build reads BDI Core's Maven artifacts from GitHub Packages (profile bdi-core-from-github-packages)
+# and records the version in the published parent POM (bdi-core.version). The checks module's tests read
+# BDI Core's portal catalogs from core-ui, linked from bdi-core/portal-shared (package.json): bdi-core is
+# checked out beside this repository at the tag v<version>, the commit BDI Core published from. That
+# checkout also gives the staging check and upload scripts, at the same version.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "A version BDI Core has published: a candidate x.y.z-rc.n, or a public x.y.z"
+        type: string
+        required: true
+      candidate:
+        description: "For a public version: the BDI Marketplace candidate x.y.z-rc.n tested with BDI Core's released candidate"
+        type: string
+        required: false
+        default: ""
+
+# One release at a time, never cancelled.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  # Works out the commit to build, refuses a run that must not publish, and reserves a candidate's
+  # version by pushing its tag.
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      commit: ${{ steps.plan.outputs.commit }}
+      reserve: ${{ steps.plan.outputs.reserve }}
+    steps:
+      - name: Refuse a branch other than main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::a release runs only on main, not on $GITHUB_REF"
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          path: bdi-marketplace
+          fetch-depth: 0
+
+      # BDI Core's tags say which versions it has published.
+      - uses: actions/checkout@v4
+        with:
+          repository: Basic-Data-Infrastructure/bdi-core
+          ref: main
+          path: bdi-core
+          fetch-depth: 0
+
+      - name: Plan the release
+        id: plan
+        working-directory: bdi-marketplace
+        env:
+          VERSION: ${{ inputs.version }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          set -euo pipefail
+          args=(--version "$VERSION" --core ../bdi-core)
+          [[ -z "$CANDIDATE" ]] || args+=(--candidate "$CANDIDATE")
+          scripts/publish/release-plan.sh "${args[@]}" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.plan.outputs.reserve == 'true'
+        with:
+          node-version: "22"
+          registry-url: https://npm.pkg.github.com
+          scope: "@basic-data-infrastructure"
+
+      # BDI Core pushes a candidate's tag before its build, so the tag alone does not prove the
+      # candidate was published; BDI Core publishes its npm packages last.
+      - name: Check BDI Core published the candidate
+        if: steps.plan.outputs.reserve == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bdi-core/scripts/publish/candidate-published.sh --version "$VERSION" \
+            @basic-data-infrastructure/core-ui @basic-data-infrastructure/admin-portal \
+            @basic-data-infrastructure/participant-portal
+
+      - name: Reserve the candidate's version
+        if: steps.plan.outputs.reserve == 'true'
+        working-directory: bdi-marketplace
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          COMMIT: ${{ steps.plan.outputs.commit }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "$tag (BDI Core $VERSION)" "$COMMIT"
+          git push origin "refs/tags/$tag"
+          echo "Reserved \`$tag\` on \`$COMMIT\`" >>"$GITHUB_STEP_SUMMARY"
+
+  # Builds with the tests into a folder repository, checks it, and uploads exactly that folder.
+  publish:
+    needs: plan
+    runs-on: ubuntu-latest
+    # Some plugin tests start PostgreSQL in Testcontainers; the hosted runner has Docker.
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          path: bdi-marketplace
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Basic-Data-Infrastructure/bdi-core
+          ref: refs/tags/v${{ needs.plan.outputs.version }}
+          path: bdi-core
+
+      # server-id github is the repository id of profile bdi-core-from-github-packages; GITHUB_TOKEN is
+      # its password (GITHUB_ACTOR, its user, Actions sets itself).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+
+      # The wrapper downloads Maven itself into ~/.m2/wrapper, which setup-java's cache leaves out.
+      - name: Cache the Maven distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}
+
+      # Maven Central refuses runners now and then: fetched verbosely, with backoff (as ci.yml).
+      - name: Fetch Maven
+        working-directory: bdi-marketplace
+        run: |
+          url="$(sed -n 's/^distributionUrl=//p' .mvn/wrapper/maven-wrapper.properties)"
+          for attempt in 1 2 3 4 5; do
+            MVNW_VERBOSE=true ./mvnw -B -q --version && exit 0
+            curl -sSI --max-time 20 "$url" | head -1 || true
+            [ "$attempt" -lt 5 ] && sleep $((attempt * 20))
+          done
+          exit 1
+
+      # -Drevision sets bdi-core.version too: the plugins build against BDI Core at the same version.
+      - name: Build, test and stage into a folder repository
+        working-directory: bdi-marketplace
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./mvnw -B -ntp -Pbdi-core-from-github-packages -Drevision="$VERSION" deploy \
+            -DaltDeploymentRepository="staging::file://$RUNNER_TEMP/maven-staging"
+
+      - name: Check the staged artifacts
+        run: bdi-core/scripts/publish/check-maven-staging.sh "$RUNNER_TEMP/maven-staging" "$VERSION"
+
+      - name: Keep the staged artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-staging
+          path: ${{ runner.temp }}/maven-staging
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            bdi-marketplace/*/target/surefire-reports/
+            bdi-marketplace/*/target/failsafe-reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The checked folder itself, not a second build: what reaches the registry is what passed.
+      - name: Upload the checked artifacts to GitHub Packages
+        env:
+          MAVEN_UPLOAD_USER: ${{ github.actor }}
+          MAVEN_UPLOAD_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bdi-core/scripts/publish/upload-maven-staging.sh "$RUNNER_TEMP/maven-staging" "https://maven.pkg.github.com/${{ github.repository }}"
+
+      - name: Tag the public version
+        if: needs.plan.outputs.reserve == 'false'
+        working-directory: bdi-marketplace
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "$tag (BDI Core $VERSION)"
+          git push origin "refs/tags/$tag"
+          echo "Tagged \`$tag\`" >>"$GITHUB_STEP_SUMMARY"
