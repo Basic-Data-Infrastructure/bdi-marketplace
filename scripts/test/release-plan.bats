@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # scripts/publish/release-plan.sh against two fixture git repositories, one for BDI Core and one for
 # BDI Marketplace: BDI Marketplace releases only a version BDI Core has published, with the same
-# number (TDR-CORE-0116). A candidate is built from HEAD and its tag reserved before the build; a
-# public version is built from the commit of the Marketplace candidate that followed the BDI Core
-# candidate BDI Core released. Every refusal exits 2 before anything is built.
+# number (TDR-CORE-0116). A candidate is built from HEAD; a public version from the commit of the
+# Marketplace candidate that followed the BDI Core candidate BDI Core released. A version is tagged
+# only after its upload, so a tag means published. Every refusal exits 2 before anything is built.
 #
 # Run: bats scripts/test/release-plan.bats
 
@@ -54,10 +54,18 @@ assert_refused() { # stderr-fragment
 
 # --- A candidate -----------------------------------------------------------------------------------
 
-@test "a BDI Core candidate is followed from HEAD, and its tag is reserved before the build" {
+@test "a BDI Core candidate is followed from HEAD" {
   tag "$CORE" v1.0.4-rc.1
   plan --version 1.0.4-rc.1
-  assert_plan "version=1.0.4-rc.1" "commit=$(sha "$M" HEAD)" "reserve=true"
+  assert_plan "version=1.0.4-rc.1" "commit=$(sha "$M" HEAD)"
+}
+
+@test "a version whose earlier run failed before its tag is planned again, from the fixed HEAD" {
+  # No tag was pushed for the failed run, so the version is still free.
+  tag "$CORE" v1.0.4-rc.1
+  commit "$M" "fix: what made the release build fail"
+  plan --version 1.0.4-rc.1
+  assert_plan "version=1.0.4-rc.1" "commit=$(sha "$M" HEAD)"
 }
 
 @test "a version BDI Core has not published is refused, naming the version" {
@@ -87,7 +95,7 @@ assert_refused() { # stderr-fragment
   tag "$M" v1.0.4-rc.9
   commit "$M" "fix: one"
   plan --version 1.0.4-rc.10
-  assert_plan "version=1.0.4-rc.10" "commit=$(sha "$M" HEAD)" "reserve=true"
+  assert_plan "version=1.0.4-rc.10" "commit=$(sha "$M" HEAD)"
 }
 
 @test "a candidate of a version below a public version BDI Marketplace has published is refused" {
@@ -98,12 +106,13 @@ assert_refused() { # stderr-fragment
   assert_refused "not above 1.0.5"
 }
 
-@test "a candidate on a commit that is already a candidate is refused" {
+@test "a later BDI Core candidate is followed on a commit that already followed an earlier one" {
+  # A Marketplace candidate is the pair of a Marketplace commit and a BDI Core version.
   tag "$CORE" v1.0.4-rc.1
   tag "$CORE" v1.0.4-rc.2
   tag "$M" v1.0.4-rc.1
   plan --version 1.0.4-rc.2
-  assert_refused "already the candidate v1.0.4-rc.1"
+  assert_plan "version=1.0.4-rc.2" "commit=$(sha "$M" HEAD)"
 }
 
 @test "a candidate with a candidate input is refused" {
@@ -122,7 +131,7 @@ assert_refused() { # stderr-fragment
   tested="$(sha "$M" HEAD)"
   commit "$M" "fix: a later change nobody tested with BDI Core 1.0.4"
   plan --version 1.0.4 --candidate 1.0.4-rc.2
-  assert_plan "version=1.0.4" "commit=$tested" "reserve=false"
+  assert_plan "version=1.0.4" "commit=$tested"
 }
 
 @test "a public version BDI Core has not published is refused" {

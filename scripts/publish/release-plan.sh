@@ -11,13 +11,16 @@
 #                candidate BDI Core released as that version. Its commit is built.
 #   --core       a full clone of bdi-core with its tags; a version is published by BDI Core when its
 #                tag v<version> is there. (A BDI Core candidate's tag is pushed before its build:
-#                the release workflow also checks the registry for it.)
+#                the release workflow also checks the registry for it.) The candidate --candidate
+#                names is published when its tag is in this repository: it is pushed after the upload.
 #   --repo       the bdi-marketplace checkout (default: the current directory), a full clone with tags.
 #
-# Prints key=value lines for $GITHUB_OUTPUT and exits 0:
-#   version=<version>, commit=<sha to build>, reserve=<true|false>
-# reserve=true means the run pushes the tag v<version> on that commit before it builds, so a failed
-# build is re-run with the same version; a public version is tagged after its upload instead.
+# Prints key=value lines for $GITHUB_OUTPUT and exits 0: version=<version>, commit=<sha to build>.
+#
+# The run tags v<version> only after its upload, so a tag means the version is published. Unlike BDI
+# Core, BDI Marketplace hands out no numbers it must reserve: a failed run leaves the version free, and
+# the next run builds it from main's HEAD again, fix included. A Marketplace candidate is the pair of a
+# Marketplace commit and a BDI Core version, so one commit may follow several BDI Core candidates.
 #
 # On any refusal it prints nothing on stdout, the reason on stderr, and exits 2.
 set -euo pipefail
@@ -97,11 +100,7 @@ done < <(git -C "$repo" tag --list 'v*')
 # A candidate: from HEAD.
 if [[ "$public" == false ]]; then
   [[ "$candidate_given" == false ]] || die "--candidate is only for a public version, not for the candidate $version"
-  while IFS= read -r name; do
-    [[ "${name#v}" =~ $CANDIDATE_RE ]] || continue
-    die "HEAD is already the candidate $name: a commit is published as one candidate"
-  done < <(git -C "$repo" tag --points-at HEAD --list 'v*')
-  printf 'version=%s\ncommit=%s\nreserve=true\n' "$version" "$(git -C "$repo" rev-parse 'HEAD^{commit}')"
+  printf 'version=%s\ncommit=%s\n' "$version" "$(git -C "$repo" rev-parse 'HEAD^{commit}')"
   exit 0
 fi
 
@@ -121,4 +120,4 @@ while IFS= read -r name; do
   [[ "${name#v}" =~ $RELEASE_RE ]] || continue
   die "the candidate's commit already carries the public version $name"
 done < <(git -C "$repo" tag --points-at "$commit" --list 'v*')
-printf 'version=%s\ncommit=%s\nreserve=false\n' "$version" "$commit"
+printf 'version=%s\ncommit=%s\n' "$version" "$commit"

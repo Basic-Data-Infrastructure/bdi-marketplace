@@ -2,11 +2,15 @@
 # Marketplace are one artifact set with one version, so BDI Marketplace never chooses a version of its
 # own. A person runs it after each BDI Core release, with the same version:
 #
-# - a candidate x.y.z-rc.n: built from main's HEAD against BDI Core x.y.z-rc.n. Its tag is pushed
-#   before the build, so a failed build is re-run (failed jobs only) with the same version;
+# - a candidate x.y.z-rc.n: built from main's HEAD against BDI Core x.y.z-rc.n;
 # - a public x.y.z, after BDI Core x.y.z: needs `candidate`, the BDI Marketplace candidate that
 #   followed the BDI Core candidate BDI Core released, and is built from that candidate's commit
-#   against BDI Core x.y.z. Its tag goes on that commit after the upload.
+#   against BDI Core x.y.z.
+#
+# The tag v<version> is pushed only after the upload, so a tag means published. A run that fails
+# before its upload leaves the version free: after a fix on main, run the same version again. If the
+# upload itself stopped part-way, or the tag push failed after it, the upload script refuses a second
+# build of that version: delete the partial package version, or push the tag by hand.
 #
 # scripts/publish/release-plan.sh checks the run against both repositories' tags before anything is
 # built, and says why it refuses. A BDI Core candidate's tag is pushed before its build, so the run
@@ -42,17 +46,15 @@ permissions:
   packages: write
 
 jobs:
-  # Works out the commit to build, refuses a run that must not publish, and reserves a candidate's
-  # version by pushing its tag.
+  # Works out the commit to build and refuses a run that must not publish.
   plan:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
       packages: read
     outputs:
       version: ${{ steps.plan.outputs.version }}
       commit: ${{ steps.plan.outputs.commit }}
-      reserve: ${{ steps.plan.outputs.reserve }}
     steps:
       - name: Refuse a branch other than main
         if: github.ref != 'refs/heads/main'
@@ -86,7 +88,7 @@ jobs:
           scripts/publish/release-plan.sh "${args[@]}" | tee -a "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
-        if: steps.plan.outputs.reserve == 'true'
+        if: contains(steps.plan.outputs.version, '-rc.')
         with:
           node-version: "22"
           registry-url: https://npm.pkg.github.com
@@ -95,7 +97,7 @@ jobs:
       # BDI Core pushes a candidate's tag before its build, so the tag alone does not prove the
       # candidate was published; BDI Core publishes its npm packages last.
       - name: Check BDI Core published the candidate
-        if: steps.plan.outputs.reserve == 'true'
+        if: contains(steps.plan.outputs.version, '-rc.')
         env:
           VERSION: ${{ steps.plan.outputs.version }}
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -103,21 +105,6 @@ jobs:
           bdi-core/scripts/publish/candidate-published.sh --version "$VERSION" \
             @basic-data-infrastructure/core-ui @basic-data-infrastructure/admin-portal \
             @basic-data-infrastructure/participant-portal
-
-      - name: Reserve the candidate's version
-        if: steps.plan.outputs.reserve == 'true'
-        working-directory: bdi-marketplace
-        env:
-          VERSION: ${{ steps.plan.outputs.version }}
-          COMMIT: ${{ steps.plan.outputs.commit }}
-        run: |
-          set -euo pipefail
-          tag="v$VERSION"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$tag" -m "$tag (BDI Core $VERSION)" "$COMMIT"
-          git push origin "refs/tags/$tag"
-          echo "Reserved \`$tag\` on \`$COMMIT\`" >>"$GITHUB_STEP_SUMMARY"
 
   # Builds with the tests into a folder repository, checks it, and uploads exactly that folder.
   publish:
@@ -208,8 +195,8 @@ jobs:
           MAVEN_UPLOAD_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bdi-core/scripts/publish/upload-maven-staging.sh "$RUNNER_TEMP/maven-staging" "https://maven.pkg.github.com/${{ github.repository }}"
 
-      - name: Tag the public version
-        if: needs.plan.outputs.reserve == 'false'
+      # Last, so the tag means the version is published.
+      - name: Tag the version
         working-directory: bdi-marketplace
         run: |
           set -euo pipefail
