@@ -5,3 +5,7 @@
 .flattened-pom.xml
 # The test catalogs package the tests install.
 /node_modules/
+
+# IntelliJ project files are per-developer, except the shared code style.
+.idea/*
+!.idea/codeStyles/
